@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>몰컴 헌터</title>
+<meta name="description" content="정보 시간, 몰래 딴짓하는 학생들을 잡아라! 선생님이 되어 90초 동안 정보실을 지키는 3D 게임">
+<meta property="og:type" content="website">
+<meta property="og:title" content="몰컴 헌터">
+<meta property="og:description" content="정보 시간, 몰래 딴짓하는 학생들을 잡아라!">
+<meta name="theme-color" content="#0d1224">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141a2b'/%3E%3Crect x='5' y='7' width='22' height='14' rx='2.500' fill='none' stroke='%23ffcc40' stroke-width='2.600'/%3E%3Cpath d='M12 26h8M16 21v5' stroke='%23ffcc40' stroke-width='2.600' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='14' r='3.400' fill='%23ff3b30'/%3E%3C/svg%3E">
+<!--
+  몰컴 헌터
+  · 시간, 점수, 난이도, 대사를 바꾸려면 settings.js 만 고치면 됩니다.
+  · 이 폴더의 파일은 모두 같은 곳에 있어야 해요. 하나라도 빠지면 게임이 열리지 않습니다.
+-->
+<script>
+  // 게임이 안 열릴 때 이유를 알려 주려고, 빠진 파일과 settings.js의 오타를 기억해 둔다
+  var trouble = { missing: [], line: 0 };
+  window.addEventListener('error', function (e) { if (/settings\.js/.test(e.filename || '')) trouble.line = e.lineno; });
+</script>
+<link rel="stylesheet" href="style.css" onerror="trouble.missing.push('style.css')">
+</head>
+<body>
+<div id="app" class="menu">
+  <canvas id="view" aria-label="3D 정보실 화면"></canvas>
+  <div id="bubbles"></div>
+  <div id="flash"></div>
+
+  <div id="hud" hidden>
+    <div class="panel" id="scoreBox"><b id="score">점수 0</b><span id="stats">적발 0 · 오적발 0</span></div>
+    <div class="panel" id="timeBox"><b id="time">1:30</b><div id="timeBar"><i></i></div></div>
+    <div class="panel" id="helpBox">WASD 걷기 · Shift 달리기(발소리 들킴!)<br>뒤에서 몰래 다가가 화면이 게임이면 SPACE!</div>
+    <div id="cross"></div>
+    <div id="prompt"><span class="keyOnly">SPACE 적발!</span><span class="touchOnly">지금 적발!</span></div>
+    <div id="shout"></div>
+    <div id="banner"></div>
+    <div id="toast" role="status"></div>
+    <div id="slots">
+      <button class="slot" id="slotF" tabindex="-1"><kbd>SPACE</kbd>적발</button>
+      <button class="slot" id="slotE" tabindex="-1"><kbd>E</kbd>똑바로 관리!<u></u><b></b></button>
+    </div>
+    <div id="stick"><i></i></div>
+    <button id="runBtn" tabindex="-1">달리기</button>
+  </div>
+
+  <div id="tools">
+    <button id="mute" aria-label="소리 켜고 끄기" title="소리 (M)"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z" fill="#fff"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5" hidden/></svg></button>
+    <button id="full" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  </div>
+
+  <section class="screen" id="title" hidden>
+    <div class="card" id="titleCard">
+      <h1>몰컴 헌터</h1>
+      <p class="tag">정보 시간, 몰래 딴짓하는 학생들을 잡아라!</p>
+      <p id="best"></p>
+      <div class="demo">
+        <div><canvas id="demo0" width="320" height="200"></canvas><b class="bad">게임 중이면 적발!</b></div>
+        <div><canvas id="demo1" width="320" height="200"></canvas><b class="bad">유튜브도 적발!</b></div>
+        <div><canvas id="demo2" width="320" height="200"></canvas><b class="ok"><span>파이썬이면 통과</span> <span>(잡으면 감점)</span></b></div>
+      </div>
+      <div class="keys">
+        <span class="keyOnly"><kbd>WASD</kbd>이동</span>
+        <span class="keyOnly"><kbd>Shift</kbd>달리기 (발소리에 들켜요)</span>
+        <span class="keyOnly"><kbd>마우스</kbd>둘러보기</span>
+        <span class="keyOnly"><kbd>SPACE</kbd>조준하고 적발 (클릭도 돼요)</span>
+        <span class="keyOnly"><kbd>E</kbd><b id="yell">똑!바!로!관!리!안!하!나!</b> — 딴짓하는 학생이 잠시 빨갛게 보여요</span>
+        <span class="touchOnly"><span><kbd>왼쪽 아래</kbd>이동</span><span><kbd>오른쪽 화면 밀기</kbd>둘러보기</span><span><kbd>적발</kbd>뒤에서 조준하고 누르기</span><span><kbd>똑바로 관리!</kbd>딴짓하는 학생이 잠시 빨갛게 보여요</span></span>
+      </div>
+      <p class="note"><span>학생 바로 뒤에서 모니터를 확인하세요 ·</span> <span>남탓하는 학생, 친구까지 고발하는 학생도 있어요 ·</span> <span id="limit">제한 시간 1분 30초</span></p>
+      <div class="go">
+        <div class="diff" id="diff" role="group" aria-label="난이도"><span>난이도</span></div>
+        <button class="big" id="start">게임 시작</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" id="result" hidden>
+    <div class="card" id="resultCard">
+      <h2>수업 종료!</h2>
+      <div id="grade">S</div>
+      <p id="rank"></p>
+      <p id="rBest"></p>
+      <p id="detail"></p>
+      <button class="big" id="home">처음 화면으로</button>
+    </div>
+  </section>
+
+  <section class="screen" id="pause" hidden><div><h2>잠깐 멈춤</h2><p>화면을 누르면 이어서 해요</p></div></section>
+  <section class="screen" id="loading"><div><b>몰컴 헌터</b><p id="loadMsg">정보실 문 여는 중…</p></div></section>
+</div>
+
+<script src="three.min.js" onerror="trouble.missing.push('three.min.js')"></script>
+<script src="assets.js" onerror="trouble.missing.push('assets.js')"></script>
+<script src="settings.js" onerror="trouble.missing.push('settings.js')"></script>
+<script src="game.js" onerror="trouble.missing.push('game.js')"></script>
+<script>
+(function () {
+  var started = false;
+
+  function say(text) {
+    document.getElementById('loading').removeAttribute('hidden');
+    document.getElementById('loadMsg').textContent = text;
+  }
+
+  function open() {
+    var ready = false;
+    try { ready = !!(CFG && LINES); } catch (e) { /* settings.js를 읽지 못했다 */ }
+    if (trouble.missing.length) return say(trouble.missing.join(', ') + ' 파일을 찾지 못했어요. 받은 파일을 모두 index.html과 같은 곳에 넣어 주세요.');
+    if (!ready) return say('settings.js' + (trouble.line ? ' ' + trouble.line + '번째 줄 근처' : '') + '에 오타가 있어요. 쉼표(,)와 따옴표를 확인해 주세요.');
+    if (typeof startMolcomHunter !== 'function' || !window.THREE) return say('브라우저가 오래되어 게임을 열 수 없어요. 크롬, 엣지, 웨일 최신판으로 열어 주세요.');
+    try { startMolcomHunter(); } catch (e) { say('게임을 시작하지 못했어요. 새로고침(F5)을 눌러 보세요. (' + e.message + ')'); throw e; }
+  }
+
+  // 칠판과 포스터 글씨에도 쓰이므로 글꼴이 준비된 뒤에 시작한다
+  function run() { if (!started) { started = true; setTimeout(open, 30); } }
+  try { document.fonts.load('20px Jua', '몰컴').then(run, run); setTimeout(run, 3000); } catch (e) { run(); }
+})();
+</script>
+</body>
+</html>
